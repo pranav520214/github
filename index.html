@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>स्वतंत्रता दिवस — जय हिंद | जय भारत</title>
+<style>
+  :root{
+    --saffron:#FF9933;
+    --white:#FFFFFF;
+    --green:#128807;
+    --chakra:#0B3D91;
+    --ink:#1a1208;
+    --glass-bg: rgba(20,14,8,0.55);
+    --glass-border: rgba(255,255,255,0.18);
+  }
+
+  *{box-sizing:border-box;}
+
+  html,body{
+    margin:0;
+    padding:0;
+    height:100%;
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:#000;
+    overflow-x:hidden;
+  }
+
+  .stage{
+    position:relative;
+    min-height:100vh;
+    width:100%;
+    background-image:url('assets/bg.png');
+    background-size:cover;
+    background-position:center;
+    display:flex;
+    flex-direction:column;
+    justify-content:flex-end;
+  }
+
+  /* subtle vignette so the player reads clearly over the art */
+  .stage::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    background:linear-gradient(to top, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.05) 28%, rgba(0,0,0,0) 55%);
+    pointer-events:none;
+  }
+
+  /* top status bar — sits over the artwork's top-left corner and hosts
+     the real live clock + viewer counter (replaces the baked-in mockup text) */
+  .status-bar{
+    position:absolute;
+    top:0;
+    left:0;
+    right:0;
+    height:64px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:0 20px;
+    background:linear-gradient(to bottom, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.0) 100%);
+    z-index:5;
+  }
+
+  .live-pill{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    background:#e0292b;
+    color:#fff;
+    font-size:12px;
+    font-weight:800;
+    letter-spacing:0.06em;
+    padding:5px 10px;
+    border-radius:6px;
+  }
+  .live-pill .dot{
+    width:6px; height:6px; border-radius:50%;
+    background:#fff;
+    animation:blink 1.4s ease-in-out infinite;
+  }
+  @keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+
+  .clock{
+    color:#fff;
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:0.02em;
+    font-variant-numeric:tabular-nums;
+    text-shadow:0 1px 3px rgba(0,0,0,0.5);
+  }
+
+  .divider-dot{
+    width:3px;height:3px;border-radius:50%;
+    background:rgba(255,255,255,0.55);
+  }
+
+  .online-count{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    color:#fff;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:0.02em;
+    text-shadow:0 1px 3px rgba(0,0,0,0.5);
+  }
+  .online-count .pulse{
+    width:8px;height:8px;border-radius:50%;
+    background:#3ddc71;
+    box-shadow:0 0 0 0 rgba(61,220,113,0.6);
+    animation:pulse 1.8s ease-out infinite;
+  }
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(61,220,113,0.55);}
+    70%{box-shadow:0 0 0 8px rgba(61,220,113,0);}
+    100%{box-shadow:0 0 0 0 rgba(61,220,113,0);}
+  }
+
+  /* patriotic pop-up toast, shown only while a track is playing */
+  .patriot-toast{
+    position:absolute;
+    top:78px;
+    left:50%;
+    transform:translateX(-50%) translateY(-6px);
+    color:#fff;
+    background:rgba(0,0,0,0.38);
+    backdrop-filter:blur(8px);
+    padding:7px 16px;
+    border-radius:20px;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:0.02em;
+    border:1px solid rgba(255,255,255,0.15);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .6s ease, transform .6s ease;
+    z-index:5;
+    white-space:nowrap;
+  }
+  .patriot-toast.show{
+    opacity:1;
+    transform:translateX(-50%) translateY(0);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .live-pill .dot, .online-count .pulse{animation:none;}
+    .patriot-toast{transition:opacity .01s linear;}
+  }
+
+  /* ============ PLAYER ============ */
+  .player-wrap{
+    position:relative;
+    z-index:10;
+    display:flex;
+    justify-content:center;
+    padding:0 16px 28px;
+  }
+
+  .player{
+    position:relative;
+    width:100%;
+    max-width:560px;
+    background:var(--glass-bg);
+    backdrop-filter:blur(18px) saturate(160%);
+    -webkit-backdrop-filter:blur(18px) saturate(160%);
+    border:1px solid var(--glass-border);
+    border-radius:20px;
+    padding:14px 16px 12px;
+    box-shadow:0 12px 40px rgba(0,0,0,0.45);
+    overflow:hidden;
+  }
+
+  .player::before{
+    content:"";
+    position:absolute;
+    top:0; left:0; right:0;
+    height:4px;
+    background:linear-gradient(90deg, var(--saffron) 0%, var(--saffron) 33%, var(--white) 33%, var(--white) 66%, var(--green) 66%, var(--green) 100%);
+  }
+
+  .player-top{
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+
+  .eq{
+    flex:0 0 auto;
+    width:46px;
+    height:46px;
+    border-radius:12px;
+    background:radial-gradient(circle at 30% 20%, #ffcf8a, var(--saffron) 45%, var(--green) 100%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    position:relative;
+  }
+  .eq span{
+    display:block;
+    width:3px;
+    background:#fff;
+    border-radius:2px;
+    height:10px;
+    animation:bounce 1.1s ease-in-out infinite;
+    opacity:0.95;
+  }
+  .eq span:nth-child(1){animation-delay:0s;}
+  .eq span:nth-child(2){animation-delay:0.15s;}
+  .eq span:nth-child(3){animation-delay:0.3s;}
+  .eq span:nth-child(4){animation-delay:0.45s;}
+  .eq.paused span{animation-play-state:paused; height:5px;}
+
+  @keyframes bounce{
+    0%,100%{height:6px;}
+    50%{height:20px;}
+  }
+
+  .meta{
+    flex:1 1 auto;
+    min-width:0;
+    color:#fff;
+  }
+  .meta .title{
+    font-size:15px;
+    font-weight:700;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .meta .artist{
+    font-size:12.5px;
+    opacity:0.78;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    margin-top:2px;
+  }
+
+  .list-toggle{
+    flex:0 0 auto;
+    width:34px;
+    height:34px;
+    border-radius:50%;
+    border:1px solid rgba(255,255,255,0.25);
+    background:rgba(255,255,255,0.06);
+    color:#fff;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    font-size:15px;
+    transition:background .15s ease;
+  }
+  .list-toggle:hover{background:rgba(255,255,255,0.16);}
+
+  .scrub-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-top:10px;
+  }
+  .time{
+    font-size:11px;
+    color:rgba(255,255,255,0.75);
+    font-variant-numeric:tabular-nums;
+    min-width:34px;
+  }
+  .time.dur{text-align:right;}
+
+  input[type="range"]{
+    -webkit-appearance:none;
+    appearance:none;
+    height:4px;
+    flex:1;
+    border-radius:3px;
+    background:linear-gradient(90deg, var(--saffron) var(--pct,0%), rgba(255,255,255,0.25) var(--pct,0%));
+    outline:none;
+    cursor:pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:13px;height:13px;border-radius:50%;
+    background:#fff;
+    border:2px solid var(--saffron);
+    margin-top:-4.5px;
+    box-shadow:0 1px 4px rgba(0,0,0,0.4);
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;
+    background:#fff; border:2px solid var(--saffron); cursor:pointer;
+  }
+
+  .controls-row{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:18px;
+    margin-top:10px;
+  }
+
+  .ctrl-btn{
+    background:none;
+    border:none;
+    color:#fff;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:6px;
+    opacity:0.85;
+    transition:opacity .15s ease, transform .15s ease;
+  }
+  .ctrl-btn:hover{opacity:1; transform:scale(1.08);}
+  .ctrl-btn svg{width:18px;height:18px;fill:currentColor;}
+
+  .play-btn{
+    width:44px;height:44px;
+    border-radius:50%;
+    background:linear-gradient(135deg, var(--saffron), var(--green));
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 14px rgba(0,0,0,0.4);
+  }
+  .play-btn svg{width:18px;height:18px;fill:#fff;}
+  .play-btn:hover{transform:scale(1.06);}
+
+  .vol-row{
+    display:none;
+    align-items:center;
+    gap:6px;
+    margin-left:4px;
+  }
+  .vol-row svg{width:14px;height:14px;fill:rgba(255,255,255,0.8);}
+  .vol-row input[type="range"]{width:70px;}
+
+  @media(min-width:480px){
+    .vol-row{display:flex; margin-left:auto;}
+    .controls-row{justify-content:space-between;}
+    .controls-row .spacer-left, .controls-row .spacer-right{flex:1;}
+  }
+
+  /* playlist popover */
+  .playlist{
+    max-height:0;
+    overflow:hidden;
+    transition:max-height .28s ease;
+  }
+  .playlist.open{max-height:220px; margin-top:10px;}
+  .playlist ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px;}
+  .playlist li{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:8px 8px;
+    border-radius:10px;
+    cursor:pointer;
+    color:rgba(255,255,255,0.85);
+    font-size:13px;
+  }
+  .playlist li:hover{background:rgba(255,255,255,0.08);}
+  .playlist li.active{
+    background:rgba(255,153,51,0.18);
+    color:#fff;
+  }
+  .playlist li .num{
+    width:18px;
+    font-size:11px;
+    opacity:0.6;
+    font-variant-numeric:tabular-nums;
+  }
+  .playlist li .ttl{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .playlist li .art{font-size:11px; opacity:0.6; flex:0 0 auto;}
+
+  @media (prefers-reduced-motion: reduce){
+    .eq span{animation:none; height:12px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+
+  <div class="status-bar">
+    <div class="live-pill"><span class="dot"></span>LIVE</div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="divider-dot"></div>
+    <div class="online-count"><span class="pulse"></span><span id="onlineNum">—</span> online</div>
+  </div>
+
+  <div class="patriot-toast" id="patriotToast"></div>
+
+  <div class="player-wrap">
+    <div class="player" id="player">
+
+      <div class="player-top">
+        <div class="eq" id="eq"><span></span><span></span><span></span><span></span></div>
+        <div class="meta">
+          <div class="title" id="trackTitle">Loading…</div>
+          <div class="artist" id="trackArtist"></div>
+        </div>
+        <button class="list-toggle" id="listToggle" aria-label="Show playlist">☰</button>
+      </div>
+
+      <div class="scrub-row">
+        <span class="time" id="curTime">0:00</span>
+        <input type="range" id="scrub" min="0" max="100" value="0" step="0.1">
+        <span class="time dur" id="durTime">0:00</span>
+      </div>
+
+      <div class="controls-row">
+        <div class="spacer-left"></div>
+        <button class="ctrl-btn" id="prevBtn" aria-label="Previous">
+          <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l10-6v12z" transform="scale(-1,1) translate(-24,0)"/></svg>
+        </button>
+        <button class="play-btn" id="playBtn" aria-label="Play/Pause">
+          <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="ctrl-btn" id="nextBtn" aria-label="Next">
+          <svg viewBox="0 0 24 24"><path d="M16 18h2V6h-2zM4 18l10-6L4 6z"/></svg>
+        </button>
+        <div class="vol-row">
+          <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+          <input type="range" id="volume" min="0" max="1" step="0.01" value="0.85">
+        </div>
+        <div class="spacer-right"></div>
+      </div>
+
+      <div class="playlist" id="playlist">
+        <ul id="playlistItems"></ul>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+  const tracks = [
+    { file: "assets/songs/01-ae-watan-mere-watan.mp3", title: "Ae Watan Mere Watan", artist: "Sara Ali Khan, Romy, Akashdeep Sengupta" },
+    { file: "assets/songs/02-badhte-chalo.mp3", title: "Badhte Chalo (Sam Bahadur)", artist: "Vicky Kaushal, Shankar-Ehsaan-Loy, Gulzar" },
+    { file: "assets/songs/03-yodha-tiranga.mp3", title: "Tiranga (Yodha)", artist: "Tanishk Bagchi, B Praak, Manoj Muntashir" },
+    { file: "assets/songs/04-vande-mataram-mix.mp3", title: "Patriotic Hits Mix", artist: "Vande Mataram, Teri Mitti, Maati Ko Maa Kehte Hain & more" },
+    { file: "assets/songs/05-chak-de-india.mp3", title: "Chak De India", artist: "Sukhwinder Singh, Salim-Sulaiman, Jaideep Sahni" },
+    { file: "assets/songs/06-vande-mataram-fighter.mp3", title: "Vande Mataram (Fighter Anthem)", artist: "Hrithik Roshan, Deepika Padukone, Vishal-Shekhar" },
+    { file: "assets/songs/07-ae-watan-raazi.mp3", title: "Ae Watan (Raazi)", artist: "Sunidhi Chauhan, Shankar-Ehsaan-Loy, Gulzar" },
+    { file: "assets/songs/08-vande-mataram-national.mp3", title: "Vande Mataram", artist: "National Song of India" }
+  ];
+
+  let current = 0;
+  let isPlaying = false;
+
+  const audio = document.getElementById('audio');
+  const playBtn = document.getElementById('playBtn');
+  const playIcon = document.getElementById('playIcon');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const trackTitle = document.getElementById('trackTitle');
+  const trackArtist = document.getElementById('trackArtist');
+  const scrub = document.getElementById('scrub');
+  const curTime = document.getElementById('curTime');
+  const durTime = document.getElementById('durTime');
+  const eq = document.getElementById('eq');
+  const volume = document.getElementById('volume');
+  const listToggle = document.getElementById('listToggle');
+  const playlist = document.getElementById('playlist');
+  const playlistItems = document.getElementById('playlistItems');
+
+  const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
+  const ICON_PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+
+  function fmt(t){
+    if (!isFinite(t)) return "0:00";
+    const m = Math.floor(t/60);
+    const s = Math.floor(t%60).toString().padStart(2,'0');
+    return `${m}:${s}`;
+  }
+
+  function renderPlaylist(){
+    playlistItems.innerHTML = tracks.map((t,i)=>`
+      <li data-i="${i}" class="${i===current?'active':''}">
+        <span class="num">${(i+1).toString().padStart(2,'0')}</span>
+        <span class="ttl">${t.title}</span>
+        <span class="art">${t.artist.split(',')[0]}</span>
+      </li>`).join('');
+    [...playlistItems.children].forEach(li=>{
+      li.addEventListener('click', ()=>{
+        loadTrack(parseInt(li.dataset.i));
+        play();
+      });
+    });
+  }
+
+  function loadTrack(i){
+    current = (i + tracks.length) % tracks.length;
+    const t = tracks[current];
+    audio.src = t.file;
+    trackTitle.textContent = t.title;
+    trackArtist.textContent = t.artist;
+    scrub.value = 0;
+    scrub.style.setProperty('--pct','0%');
+    curTime.textContent = "0:00";
+    renderPlaylist();
+  }
+
+  function play(){
+    audio.play().then(()=>{
+      isPlaying = true;
+      playIcon.innerHTML = ICON_PAUSE;
+      eq.classList.remove('paused');
+    }).catch(()=>{});
+  }
+  function pause(){
+    audio.pause();
+    isPlaying = false;
+    playIcon.innerHTML = ICON_PLAY;
+    eq.classList.add('paused');
+  }
+
+  playBtn.addEventListener('click', ()=> isPlaying ? pause() : play());
+  nextBtn.addEventListener('click', ()=>{ loadTrack(current+1); play(); });
+  prevBtn.addEventListener('click', ()=>{ loadTrack(current-1); play(); });
+  audio.addEventListener('ended', ()=>{ loadTrack(current+1); play(); });
+
+  audio.addEventListener('timeupdate', ()=>{
+    if (!audio.duration) return;
+    const pct = (audio.currentTime/audio.duration)*100;
+    scrub.value = pct;
+    scrub.style.setProperty('--pct', pct+'%');
+    curTime.textContent = fmt(audio.currentTime);
+  });
+  audio.addEventListener('loadedmetadata', ()=>{
+    durTime.textContent = fmt(audio.duration);
+  });
+  scrub.addEventListener('input', ()=>{
+    if (audio.duration){
+      audio.currentTime = (scrub.value/100)*audio.duration;
+      scrub.style.setProperty('--pct', scrub.value+'%');
+    }
+  });
+
+  volume.addEventListener('input', ()=>{ audio.volume = volume.value; });
+  audio.volume = volume.value;
+
+  listToggle.addEventListener('click', ()=>{
+    playlist.classList.toggle('open');
+  });
+
+  loadTrack(0);
+
+  // ---------- live clock ----------
+  const clockEl = document.getElementById('clock');
+  function tickClock(){
+    const now = new Date();
+    clockEl.textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // ---------- "Vicky Kaushal pipeline" — live-feel online viewer counter ----------
+  // Note: this is a static site with no backend, so there's no real cross-visitor
+  // count to pull from. This simulates one locally (gentle random walk off a base
+  // value) so the counter reads as live rather than a frozen number. Wiring this to
+  // a real shared count needs a backend (Firebase Realtime DB / Supabase / a small
+  // websocket server) — happy to build that if you want genuine numbers.
+  const onlineEl = document.getElementById('onlineNum');
+  let vickyKaushalPipeline = 1287;
+  function pipelineTick(){
+    const delta = Math.floor(Math.random() * 13) - 5; // -5..+7
+    vickyKaushalPipeline = Math.max(940, Math.min(1960, vickyKaushalPipeline + delta));
+    onlineEl.textContent = vickyKaushalPipeline.toLocaleString('en-IN');
+  }
+  pipelineTick();
+  setInterval(pipelineTick, 3200);
+
+  // ---------- patriotic pop-up toasts (only while playing, subtle fade) ----------
+  const patriotMessages = [
+    "जय हिन्द 🇮🇳",
+    "वंदे मातरम्",
+    "भारत माता की जय",
+    "सारे जहाँ से अच्छा",
+    "स्वतंत्रता दिवस की शुभकामनाएं",
+    "मेरा भारत महान"
+  ];
+  const toastEl = document.getElementById('patriotToast');
+  let toastTimer = null;
+
+  function showToast(){
+    if (!isPlaying) return;
+    const msg = patriotMessages[Math.floor(Math.random() * patriotMessages.length)];
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(() => toastEl.classList.remove('show'), 3200);
+  }
+
+  function scheduleToasts(){
+    clearTimeout(toastTimer);
+    if (!isPlaying) return;
+    const delay = 7000 + Math.random() * 6000; // every ~7-13s while playing
+    toastTimer = setTimeout(() => { showToast(); scheduleToasts(); }, delay);
+  }
+
+  audio.addEventListener('play', scheduleToasts);
+  audio.addEventListener('pause', () => { clearTimeout(toastTimer); toastEl.classList.remove('show'); });
+</script>
+
+</body>
+</html>
